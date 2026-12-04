@@ -2,6 +2,8 @@ import streamlit as st
 import datetime
 import io
 import os
+import tempfile
+import zipfile
 import requests
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -14,6 +16,30 @@ st.set_page_config(
     page_icon="🍂",
     layout="wide"
 )
+
+
+def _download_fallback_kr_font():
+    font_dir = os.path.join(tempfile.gettempdir(), "kr_fonts_cache")
+    target_ttf = os.path.join(font_dir, "NanumGothic-Regular.ttf")
+    if os.path.exists(target_ttf) and os.path.getsize(target_ttf) > 10000:
+        return target_ttf
+
+    os.makedirs(font_dir, exist_ok=True)
+    candidates = [
+        "https://github.com/google/fonts/raw/main/ofl/nanumgothic/NanumGothic-Regular.ttf",
+        "https://raw.githubusercontent.com/google/fonts/main/ofl/nanumgothic/NanumGothic-Regular.ttf",
+    ]
+    headers = {"User-Agent": "Mozilla/5.0"}
+    for url in candidates:
+        try:
+            resp = requests.get(url, headers=headers, timeout=8)
+            if resp.status_code == 200 and resp.content and len(resp.content) > 10000:
+                with open(target_ttf, "wb") as f:
+                    f.write(resp.content)
+                return target_ttf
+        except Exception:
+            continue
+    return None
 
 
 def _discover_kr_fonts():
@@ -41,7 +67,11 @@ def _discover_kr_fonts():
             found_files.append(p)
 
     try:
-        sys_fonts = fm.findSystemFonts(fontext="ttf") + fm.findSystemFonts(fontext="otf") + fm.findSystemFonts(fontext="ttc")
+        sys_fonts = (
+            fm.findSystemFonts(fontext="ttf")
+            + fm.findSystemFonts(fontext="otf")
+            + fm.findSystemFonts(fontext="ttc")
+        )
     except Exception:
         sys_fonts = []
 
@@ -50,6 +80,11 @@ def _discover_kr_fonts():
         if any(k in p_low for k in keywords) and p not in seen:
             seen.add(p)
             found_files.append(p)
+
+    if not found_files:
+        dl_path = _download_fallback_kr_font()
+        if dl_path and os.path.exists(dl_path):
+            found_files.append(dl_path)
 
     for p in found_files:
         try:
@@ -83,7 +118,7 @@ KR_FONT_BOLD = fm.FontProperties(fname=KR_FONT_BOLD_PATH) if KR_FONT_BOLD_PATH e
 if KR_FONT_REGULAR:
     font_name = KR_FONT_REGULAR.get_name()
     plt.rcParams["font.family"] = font_name
-    plt.rcParams["font.sans-serif"] = [font_name, "DejaVu Sans"]
+    plt.rcParams["font.sans-serif"] = [font_name]
 plt.rcParams["axes.unicode_minus"] = False
 
 
@@ -670,7 +705,7 @@ def draw_temp_line_plot(labels, values, x_title, y_title, chart_title, step=1):
     ax.spines["bottom"].set_color("#475569")
 
     plt.tight_layout()
-    st.pyplot(fig, use_container_width=True)
+    st.pyplot(fig, width="stretch")
     plt.close(fig)
 
 
@@ -709,7 +744,7 @@ def draw_rain_line_plot(labels, values, x_title, y_title, chart_title, step=1):
     ax.spines["bottom"].set_color("#0284C7")
 
     plt.tight_layout()
-    st.pyplot(fig, use_container_width=True)
+    st.pyplot(fig, width="stretch")
     plt.close(fig)
 
 
@@ -747,7 +782,7 @@ def draw_rain_bar_plot(labels, values, x_title, y_title, chart_title, step=1):
     ax.spines["bottom"].set_color("#0284C7")
 
     plt.tight_layout()
-    st.pyplot(fig, use_container_width=True)
+    st.pyplot(fig, width="stretch")
     plt.close(fig)
 
 
@@ -777,8 +812,6 @@ header_left, header_right = st.columns([4, 1])
 with header_left:
     st.title("🌱 그날은 무슨 계절이었을까?")
     st.write("달력의 24절기가 아닌, **기상청 기온 기준(9일 이동평균)**으로 계절과 상세 날씨 지표를 확인해보세요.")
-    if not KR_FONT_REGULAR_PATH:
-        st.warning("현재 실행 환경에서 한글 폰트 파일을 찾지 못했습니다. `app.py`와 같은 폴더에 `packages.txt`(`fonts-nanum` 기재)를 두고 앱을 Reboot해 주세요.")
 with header_right:
     st.markdown(
         f'<div class="top-right-sky">{sky_svg}<div class="sky-caption">{sky_label}</div></div>',
@@ -811,7 +844,7 @@ with tab1:
             key="main_city_picker"
         )
 
-    if st.button("계절 및 기상정보 확인하기", use_container_width=True, key="btn_confirm_main"):
+    if st.button("계절 및 기상정보 확인하기", width="stretch", key="btn_confirm_main"):
         st.session_state["confirmed_date"] = picked_date
         st.session_state["confirmed_city"] = picked_city
         st.rerun()
@@ -825,7 +858,7 @@ with tab1:
         st.image(
             city_img,
             caption=f"🏛️ {active_city} · {landmark_name} ({actual_season})",
-            use_container_width=True
+            width="stretch"
         )
     with col_info:
         st.subheader(f"📅 {active_date.strftime('%Y년 %m월 %d일')} ({KOREAN_WEEKDAYS[active_date.weekday()]}) [{active_city}]")
@@ -928,7 +961,7 @@ with tab2:
         st.image(
             analysis_img,
             caption=f"📍 {analysis_city} · {analysis_landmark}",
-            use_container_width=True
+            width="stretch"
         )
 
     st.divider()
