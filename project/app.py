@@ -3,7 +3,6 @@ import datetime
 import io
 import os
 import tempfile
-import zipfile
 import requests
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -143,173 +142,117 @@ KMA_STATION_CODES = {
     "창원": "155"
 }
 
-CITY_LANDMARKS = {
-    "서울": {
-        "name": "경복궁",
-        "urls": [
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3c/Gyeongbokgung_Geunjeongjeon_2023.jpg/1280px-Gyeongbokgung_Geunjeongjeon_2023.jpg",
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/2/26/Gyeongbokgung_Palace.jpg/1280px-Gyeongbokgung_Palace.jpg"
-        ]
-    },
-    "부산": {
-        "name": "광안대교",
-        "urls": [
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/5/50/Gwangan_Bridge_at_night%2C_Busan.jpg/1024px-Gwangan_Bridge_at_night%2C_Busan.jpg",
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1e/Gwang-an_Bridge_in_Busan%2C_Korea.JPG/1280px-Gwang-an_Bridge_in_Busan%2C_Korea.JPG"
-        ]
-    },
-    "대구": {
-        "name": "팔공산",
-        "urls": [
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/1/15/Palgongsan_Gatbawi.jpg/1280px-Palgongsan_Gatbawi.jpg"
-        ]
-    },
-    "인천": {
-        "name": "인천대교",
-        "urls": [
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/9/93/Incheon_Bridge_Korea.jpg/1280px-Incheon_Bridge_Korea.jpg"
-        ]
-    },
-    "광주": {
-        "name": "무등산",
-        "urls": [
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/7/73/Mudeungsan_National_Park.jpg/1280px-Mudeungsan_National_Park.jpg"
-        ]
-    },
-    "대전": {
-        "name": "한빛탑",
-        "urls": [
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6d/Hanbit_Tower_in_Daejeon.jpg/1280px-Hanbit_Tower_in_Daejeon.jpg"
-        ]
-    },
-    "울산": {
-        "name": "태화강 국가정원",
-        "urls": [
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0a/Taehwagang_National_Garden.jpg/1280px-Taehwagang_National_Garden.jpg"
-        ]
-    },
-    "제주": {
-        "name": "성산일출봉",
-        "urls": [
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/4/45/Seongsan_Ilchulbong%2C_Jeju_Island.jpg/1280px-Seongsan_Ilchulbong%2C_Jeju_Island.jpg",
-            "https://upload.wikimedia.org/wikipedia/commons/6/61/Seongsan_Ilchulbong_from_the_air.jpg"
-        ]
-    },
-    "강릉": {
-        "name": "경포대",
-        "urls": [
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/8/87/Gyeongpodae_Pavilion.jpg/1280px-Gyeongpodae_Pavilion.jpg",
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9e/Korea-Gangneung-Gyeongpodae-01.jpg/1280px-Korea-Gangneung-Gyeongpodae-01.jpg"
-        ]
-    },
-    "전주": {
-        "name": "전주 한옥마을",
-        "urls": [
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0b/Jeonju_Hanok_Village_20220701_012.jpg/1280px-Jeonju_Hanok_Village_20220701_012.jpg",
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2b/Jeonju_Hanok_Village.jpg/1280px-Jeonju_Hanok_Village.jpg"
-        ]
-    },
-    "청주": {
-        "name": "상당산성",
-        "urls": [
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9e/Sangdangsanseong_Fortress.jpg/1280px-Sangdangsanseong_Fortress.jpg"
-        ]
-    },
-    "수원": {
-        "name": "수원 화성",
-        "urls": [
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f4/Suwon%2C_Hwaseong_Fortress.jpg/1280px-Suwon%2C_Hwaseong_Fortress.jpg",
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/4/45/Hwaseong_Fortress_Suwon.jpg/1280px-Hwaseong_Fortress_Suwon.jpg"
-        ]
-    },
-    "춘천": {
-        "name": "의암호",
-        "urls": [
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3e/Uiamho_Lake_Chuncheon.jpg/1280px-Uiamho_Lake_Chuncheon.jpg"
-        ]
-    },
-    "안동": {
-        "name": "하회마을",
-        "urls": [
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7c/Hahoe_Folk_Village_Andong.jpg/1280px-Hahoe_Folk_Village_Andong.jpg"
-        ]
-    },
-    "포항": {
-        "name": "호미곶 상생의 손",
-        "urls": [
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8a/Pohang_Homigot2.jpg/1280px-Pohang_Homigot2.jpg",
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/3/36/Homigot_Sunrise_Square.jpg/1280px-Homigot_Sunrise_Square.jpg"
-        ]
-    },
-    "목포": {
-        "name": "유달산",
-        "urls": [
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5d/Yudalsan_Mountain_Mokpo.jpg/1280px-Yudalsan_Mountain_Mokpo.jpg"
-        ]
-    },
-    "여수": {
-        "name": "오동도",
-        "urls": [
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e7/Odongdo_Island_Yeosu.jpg/1280px-Odongdo_Island_Yeosu.jpg"
-        ]
-    },
-    "창원": {
-        "name": "진해 여좌천",
-        "urls": [
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/1/14/Yeojwacheon_Stream_Jinhae.jpg/1280px-Yeojwacheon_Stream_Jinhae.jpg"
-        ]
-    }
+CITY_LANDMARK_INFO = {
+    "서울": ("경복궁", "조선 법궁과 북악산 전경"),
+    "부산": ("광안대교", "해운대·광안리 해안 경관"),
+    "대구": ("팔공산", "갓바위와 산세 풍경"),
+    "인천": ("인천대교", "서해 바다와 해상 교량"),
+    "광주": ("무등산", "주상절리와 자연 경관"),
+    "대전": ("한빛탑", "엑스포과학공원과 갑천 일대"),
+    "울산": ("태화강 국가정원", "강변 정원과 대나무숲"),
+    "제주": ("성산일출봉", "화산 분화구와 해안 절벽"),
+    "강릉": ("경포대", "경포호수와 동해 풍경"),
+    "전주": ("전주 한옥마을", "전통 한옥 지붕과 골목"),
+    "청주": ("상당산성", "산성 성곽과 숲길"),
+    "수원": ("수원 화성", "성곽과 팔달산 전경"),
+    "춘천": ("의암호", "호반과 산이 어우러진 풍경"),
+    "안동": ("하회마을", "낙동강과 전통 가옥"),
+    "포항": ("호미곶 상생의 손", "동해 일출 명소"),
+    "목포": ("유달산", "다도해와 기암괴석"),
+    "여수": ("오동도", "남해 섬과 동백길"),
+    "창원": ("진해 여좌천", "천변 산책로와 계절 풍경"),
+}
+
+SEASON_PALETTE = {
+    "봄": {"bg_top": (224, 247, 234), "bg_bot": (254, 243, 199), "accent": (22, 163, 74), "badge": (219, 39, 119)},
+    "여름": {"bg_top": (219, 234, 254), "bg_bot": (186, 230, 253), "accent": (2, 132, 199), "badge": (217, 119, 6)},
+    "가을": {"bg_top": (255, 237, 213), "bg_bot": (254, 215, 170), "accent": (194, 65, 12), "badge": (185, 28, 28)},
+    "겨울": {"bg_top": (226, 232, 240), "bg_bot": (203, 213, 225), "accent": (30, 64, 175), "badge": (14, 165, 233)},
 }
 
 KOREAN_WEEKDAYS = ["월", "화", "수", "목", "금", "토", "일"]
 
 
-def get_landmark_name(city_name):
-    info = CITY_LANDMARKS.get(city_name, {})
-    return info.get("name", f"{city_name} 대표 명소")
+def _get_font_safe(size, bold=False):
+    font_candidates = []
+    if bold and KR_FONT_BOLD_PATH:
+        font_candidates.append(KR_FONT_BOLD_PATH)
+    if KR_FONT_REGULAR_PATH:
+        font_candidates.append(KR_FONT_REGULAR_PATH)
 
+    font_candidates.extend([
+        "/usr/share/fonts/truetype/nanum/NanumGothicBold.ttf" if bold else "/usr/share/fonts/truetype/nanum/NanumGothic.ttf",
+        "C:/Windows/Fonts/malgunbd.ttf" if bold else "C:/Windows/Fonts/malgun.ttf",
+    ])
 
-def _load_pil_font(size, bold=False):
-    font_path = KR_FONT_BOLD_PATH if bold else KR_FONT_REGULAR_PATH
-    if font_path:
-        try:
-            return ImageFont.truetype(font_path, size)
-        except Exception:
-            pass
+    for path in font_candidates:
+        if path:
+            try:
+                return ImageFont.truetype(path, size)
+            except Exception:
+                continue
     return ImageFont.load_default()
 
 
-def build_fallback_landmark_photo(city_name, landmark_name, tag_label):
-    img = Image.new("RGB", (800, 450), color=(241, 245, 249))
-    draw = ImageDraw.Draw(img)
-    draw.rectangle([16, 16, 784, 434], outline=(30, 41, 59), width=4)
-    draw.rectangle([16, 16, 784, 78], fill=(30, 41, 59))
-    font_b = _load_pil_font(26, bold=True)
-    font_t = _load_pil_font(46, bold=True)
-    font_s = _load_pil_font(26, bold=False)
-    draw.text((38, 28), f"{city_name} 대표 명소 · {tag_label}", fill=(255, 255, 255), font=font_b)
-    draw.text((48, 150), landmark_name, fill=(15, 23, 42), font=font_t)
-    draw.text((48, 225), f"위치: 대한민국 {city_name}", fill=(51, 65, 85), font=font_s)
-    draw.text((48, 360), "외부 이미지 서버 접속 대기 중 (대표 명소 정보 표시)", fill=(100, 116, 139), font=font_s)
-    return img
+def create_city_landmark_image(city_name, season_label="대표"):
+    landmark_name, subtitle = CITY_LANDMARK_INFO.get(
+        city_name,
+        (f"{city_name} 대표 명소", "지역 주요 명소 풍경")
+    )
+    palette = SEASON_PALETTE.get(
+        season_label,
+        {"bg_top": (224, 242, 254), "bg_bot": (241, 245, 249), "accent": (15, 23, 42), "badge": (37, 99, 235)}
+    )
+
+    width, height = 800, 450
+    image = Image.new("RGB", (width, height), palette["bg_top"])
+    draw = ImageDraw.Draw(image)
+
+    for y in range(height):
+        ratio = y / max(height - 1, 1)
+        r = int(palette["bg_top"][0] * (1 - ratio) + palette["bg_bot"][0] * ratio)
+        g = int(palette["bg_top"][1] * (1 - ratio) + palette["bg_bot"][1] * ratio)
+        b = int(palette["bg_top"][2] * (1 - ratio) + palette["bg_bot"][2] * ratio)
+        draw.line([(0, y), (width, y)], fill=(r, g, b))
+
+    draw.ellipse([590, 36, 730, 176], fill=palette["badge"])
+    draw.polygon(
+        [(0, 325), (210, 220), (440, 305), (800, 210), (800, 450), (0, 450)],
+        fill=palette["accent"]
+    )
+    draw.rectangle([0, 345, width, height], fill=(255, 255, 255))
+
+    draw.rounded_rectangle([42, 42, 540, 285], radius=22, fill=(255, 255, 255), outline=palette["accent"], width=3)
+
+    font_tag = _get_font_safe(22, bold=True)
+    font_title = _get_font_safe(46, bold=True)
+    font_desc = _get_font_safe(24, bold=False)
+    font_footer = _get_font_safe(24, bold=True)
+
+    draw.rounded_rectangle([68, 66, 265, 108], radius=12, fill=palette["accent"])
+    draw.text((84, 74), f"{city_name} · {season_label}", fill=(255, 255, 255), font=font_tag)
+
+    draw.text((68, 130), landmark_name, fill=(15, 23, 42), font=font_title)
+    draw.text((68, 205), subtitle, fill=(71, 85, 105), font=font_desc)
+    draw.text((42, 382), f"{city_name} 대표 명소 — {landmark_name}", fill=palette["accent"], font=font_footer)
+
+    return image
 
 
-@st.cache_data(show_spinner=False)
-def load_city_image(city_name, tag_label):
-    info = CITY_LANDMARKS.get(city_name, {})
-    landmark_name = info.get("name", f"{city_name} 대표 명소")
-    urls = info.get("urls", [])
-    headers = {
-        "User-Agent": "SeasonWeatherApp/1.0 (https://github.com/minkyo0249-crypto/project; contact@example.com)"
-    }
-    for url in urls:
-        try:
-            resp = requests.get(url, headers=headers, timeout=6)
-            if resp.status_code == 200 and resp.content:
-                return Image.open(io.BytesIO(resp.content)).convert("RGB")
-        except Exception:
-            continue
-    return build_fallback_landmark_photo(city_name, landmark_name, tag_label)
+def render_city_landmark_card(city_name, season_label="대표", caption_prefix="🏛️"):
+    landmark_name, _ = CITY_LANDMARK_INFO.get(
+        city_name,
+        (f"{city_name} 대표 명소", "지역 주요 명소 풍경")
+    )
+    try:
+        img = create_city_landmark_image(city_name, season_label)
+        st.image(
+            img,
+            caption=f"{caption_prefix} {city_name} · {landmark_name} ({season_label})",
+            width="stretch"
+        )
+    except Exception:
+        st.info(f"{caption_prefix} {city_name} 대표 명소: **{landmark_name}** ({season_label})")
 
 
 def format_date_with_weekday(d):
@@ -853,13 +796,7 @@ with tab1:
 
     col_img, col_info = st.columns([1, 1.25])
     with col_img:
-        landmark_name = get_landmark_name(active_city)
-        city_img = load_city_image(active_city, actual_season)
-        st.image(
-            city_img,
-            caption=f"🏛️ {active_city} · {landmark_name} ({actual_season})",
-            width="stretch"
-        )
+        render_city_landmark_card(active_city, actual_season, caption_prefix="🏛️")
     with col_info:
         st.subheader(f"📅 {active_date.strftime('%Y년 %m월 %d일')} ({KOREAN_WEEKDAYS[active_date.weekday()]}) [{active_city}]")
         st.markdown(f"### 🌡️ 실제 계절: **{actual_season} 시작 {days_passed}일째**")
@@ -956,13 +893,7 @@ with tab2:
         )
 
     with col_city_img:
-        analysis_landmark = get_landmark_name(analysis_city)
-        analysis_img = load_city_image(analysis_city, "대표")
-        st.image(
-            analysis_img,
-            caption=f"📍 {analysis_city} · {analysis_landmark}",
-            width="stretch"
-        )
+        render_city_landmark_card(analysis_city, "대표", caption_prefix="📍")
 
     st.divider()
 
