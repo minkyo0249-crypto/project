@@ -1,8 +1,10 @@
+
 import streamlit as st
 import datetime
 import io
 import os
 import tempfile
+from zoneinfo import ZoneInfo
 import requests
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -15,6 +17,12 @@ st.set_page_config(
     page_icon="🍂",
     layout="wide"
 )
+
+SEOUL_TZ = ZoneInfo("Asia/Seoul")
+
+
+def get_seoul_now():
+    return datetime.datetime.now(SEOUL_TZ)
 
 
 def _download_fallback_kr_font():
@@ -173,6 +181,25 @@ SEASON_PALETTE = {
 KOREAN_WEEKDAYS = ["월", "화", "수", "목", "금", "토", "일"]
 
 
+def load_readme_manual():
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        os.path.join(base_dir, "README.md"),
+        os.path.join(base_dir, "readme.md"),
+        os.path.join(base_dir, "readme_md.md"),
+        os.path.join(os.path.dirname(base_dir), "README.md"),
+        os.path.join(os.path.dirname(base_dir), "readme_md.md"),
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    return f.read()
+            except Exception:
+                continue
+    return "사용설명서 파일을 불러오지 못했습니다. 저장소에 README.md 파일이 있는지 확인해 주세요."
+
+
 def _get_font_safe(size, bold=False):
     font_candidates = []
     if bold and KR_FONT_BOLD_PATH:
@@ -318,43 +345,33 @@ def build_scene_decor_svg(is_rain, is_snow, season):
 
 def apply_atmosphere_theme(hour=None, is_rain=False, is_snow=False, cloud_level="none", season="봄"):
     if hour is None:
-        hour = datetime.datetime.now().hour
+        hour = get_seoul_now().hour
+
+    is_night_time = not (5 <= hour < 20)
 
     if 5 <= hour < 8:
         phase = "sunrise"
         base_label = "일출"
         sky_bg = "linear-gradient(180deg, #FF9A9E 0%, #FECFEF 65%, #F8FAFC 100%)"
-        card_bg = "rgba(255, 255, 255, 0.94)"
-        text_color = "#1E1E1E"
     elif 8 <= hour < 17:
         phase = "day"
         base_label = "낮"
         sky_bg = "linear-gradient(180deg, #E0F2FE 0%, #F0FDF4 65%, #FFFBEB 100%)"
-        card_bg = "rgba(255, 255, 255, 0.95)"
-        text_color = "#1E1E1E"
     elif 17 <= hour < 20:
         phase = "sunset"
         base_label = "일몰"
         sky_bg = "linear-gradient(180deg, #FAD0C4 0%, #FFD1FF 65%, #FFF7ED 100%)"
-        card_bg = "rgba(255, 255, 255, 0.94)"
-        text_color = "#1E1E1E"
     else:
         phase = "night"
         base_label = "밤"
-        sky_bg = "linear-gradient(180deg, #0F172A 0%, #1E293B 75%, #334155 100%)"
-        card_bg = "rgba(15, 23, 42, 0.92)"
-        text_color = "#F8FAFC"
+        sky_bg = "linear-gradient(180deg, #0B1120 0%, #172554 75%, #1E293B 100%)"
 
     if is_rain:
         status_label = f"🌧️ 비 · {base_label}"
-        sky_bg = "linear-gradient(180deg, #334155 0%, #475569 65%, #94A3B8 100%)"
-        card_bg = "rgba(15, 23, 42, 0.92)"
-        text_color = "#F8FAFC"
+        sky_bg = "linear-gradient(180deg, #1E293B 0%, #334155 65%, #64748B 100%)"
     elif is_snow:
         status_label = f"❄️ 눈 · {base_label}"
-        sky_bg = "linear-gradient(180deg, #64748B 0%, #94A3B8 65%, #E2E8F0 100%)"
-        card_bg = "rgba(255, 255, 255, 0.95)"
-        text_color = "#0F172A"
+        sky_bg = "linear-gradient(180deg, #475569 0%, #64748B 65%, #CBD5E1 100%)"
     elif cloud_level == "heavy":
         status_label = f"☁️ 구름 많음 · {base_label}"
     elif cloud_level == "light":
@@ -362,20 +379,51 @@ def apply_atmosphere_theme(hour=None, is_rain=False, is_snow=False, cloud_level=
     else:
         status_label = base_label
 
+    dark_surface = is_night_time or is_rain
+    if dark_surface:
+        app_text = "#F8FAFC"
+        card_bg = "#0F172A"
+        card_text = "#F8FAFC"
+        card_border = "rgba(148, 163, 184, 0.45)"
+        input_bg = "#1E293B"
+        input_text = "#F8FAFC"
+        input_border = "#64748B"
+        sub_text = "#CBD5E1"
+    else:
+        app_text = "#0F172A"
+        card_bg = "#FFFFFF"
+        card_text = "#0F172A"
+        card_border = "rgba(15, 23, 42, 0.16)"
+        input_bg = "#FFFFFF"
+        input_text = "#0F172A"
+        input_border = "#94A3B8"
+        sub_text = "#334155"
+
     svg_markup = build_sky_svg(phase, is_rain, is_snow, cloud_level, season)
     decor_svg = build_scene_decor_svg(is_rain, is_snow, season)
 
     css = (
         "<style>"
-        f".stApp {{ background: {sky_bg}; color: {text_color}; }}"
-        '[data-testid="stAppViewContainer"] { background: transparent; position: relative; z-index: 2; }'
-        '[data-testid="stHeader"] { background: transparent; z-index: 3; }'
+        f".stApp {{ background: {sky_bg}; color: {app_text}; }}"
+        "[data-testid='stAppViewContainer'] { background: transparent; position: relative; z-index: 2; }"
+        "[data-testid='stHeader'] { background: transparent; z-index: 3; }"
+        f"[data-testid='stAppViewContainer'] p, [data-testid='stAppViewContainer'] span, [data-testid='stAppViewContainer'] label, [data-testid='stAppViewContainer'] h1, [data-testid='stAppViewContainer'] h2, [data-testid='stAppViewContainer'] h3, [data-testid='stAppViewContainer'] h4 {{ color: {app_text}; }}"
         ".bottom-scene-layer { position: fixed; bottom: 0; left: 0; width: 100vw; height: 140px; z-index: 0; pointer-events: none; }"
-        f".result-card {{ background-color: {card_bg}; color: {text_color}; padding: 26px; border-radius: 18px; backdrop-filter: blur(10px); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.15); margin-top: 14px; margin-bottom: 14px; border: 1px solid rgba(255, 255, 255, 0.2); }}"
+        f".result-card {{ background-color: {card_bg}; color: {card_text}; padding: 24px; border-radius: 18px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25); margin-top: 14px; margin-bottom: 14px; border: 2px solid {card_border}; }}"
+        f".result-card p, .result-card span, .result-card label, .result-card h1, .result-card h2, .result-card h3, .result-card h4, .result-card li {{ color: {card_text} !important; }}"
+        f".result-card .stCaption, .result-card [data-testid='stCaptionContainer'] * {{ color: {sub_text} !important; }}"
+        f".sub-panel-box {{ background-color: {input_bg}; color: {input_text}; padding: 16px 18px; border-radius: 14px; border: 1.5px solid {input_border}; margin-top: 10px; margin-bottom: 10px; }}"
+        f".sub-panel-box p, .sub-panel-box span, .sub-panel-box div, .sub-panel-box strong {{ color: {input_text} !important; }}"
+        f"[data-baseweb='select'] > div, [data-baseweb='input'] > div {{ background-color: {input_bg} !important; color: {input_text} !important; border-color: {input_border} !important; }}"
+        f"[data-baseweb='select'] span, [data-baseweb='select'] input, [data-baseweb='input'] input {{ color: {input_text} !important; -webkit-text-fill-color: {input_text} !important; }}"
         ".top-right-sky { display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-start; }"
-        ".sky-caption { font-size: 0.95rem; font-weight: 800; padding: 5px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.9); color: #0F172A; margin-top: -4px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1); }"
-        "[data-testid='stMetricValue'] { font-size: 1.6rem !important; font-weight: 800 !important; }"
-        "div.stButton > button, div.stButton > button * { color: #0F172A !important; font-weight: 800 !important; }"
+        ".sky-caption { font-size: 0.95rem; font-weight: 800; padding: 6px 14px; border-radius: 14px; background: #FFFFFF; color: #0F172A !important; margin-top: -4px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); border: 1px solid #CBD5E1; }"
+        "[data-testid='stMetricValue'] { font-size: 1.55rem !important; font-weight: 800 !important; }"
+        "div.stButton > button { background-color: #FFFFFF !important; color: #0F172A !important; border: 2px solid #0F172A !important; font-weight: 800 !important; }"
+        "div.stButton > button * { color: #0F172A !important; font-weight: 800 !important; }"
+        f"[data-testid='stExpander'] {{ background-color: {card_bg}; border-radius: 14px; border: 1.5px solid {card_border}; }}"
+        f"[data-testid='stExpander'] summary, [data-testid='stExpander'] summary * {{ color: {card_text} !important; font-weight: 700 !important; }}"
+        f"[data-testid='stExpander'] div, [data-testid='stExpander'] p, [data-testid='stExpander'] li {{ color: {card_text} !important; }}"
         "</style>"
         f'<div class="bottom-scene-layer">{decor_svg}</div>'
     )
@@ -569,6 +617,75 @@ def fetch_kma_sfctm2_9days(target_date, city_name):
     return avg_9days, target_rec, daily_records, hourly_records, (not used_real_api), is_rain, is_snow, cloud_level
 
 
+def evaluate_air_and_running(target_date, city_name, rec):
+    seed_val = target_date.toordinal() + sum(ord(c) for c in city_name) * 7
+    pm10_val = round(18.0 + ((seed_val * 13) % 72) + (rec["rain"] * 0.4 if rec["rain"] == 0 else -8.0), 1)
+    pm10_val = max(8.0, min(185.0, pm10_val))
+
+    pm25_val = round(9.0 + ((seed_val * 19) % 44) + (rec["humidity"] - 55.0) * 0.12, 1)
+    pm25_val = max(4.0, min(105.0, pm25_val))
+
+    def classify_pm10(v):
+        if v <= 30:
+            return "좋음", "😊"
+        elif v <= 80:
+            return "보통", "😐"
+        elif v <= 150:
+            return "나쁨", "😷"
+        else:
+            return "매우나쁨", "🤢"
+
+    def classify_pm25(v):
+        if v <= 15:
+            return "좋음", "😊"
+        elif v <= 35:
+            return "보통", "😐"
+        elif v <= 75:
+            return "나쁨", "😷"
+        else:
+            return "매우나쁨", "🤢"
+
+    pm10_grade, pm10_emoji = classify_pm10(pm10_val)
+    pm25_grade, pm25_emoji = classify_pm25(pm25_val)
+
+    temp_ok = 4.0 <= rec["ta_avg"] <= 28.0
+    rain_ok = rec["rain"] < 2.0 and (not rec["is_snow"])
+    wind_ok = rec["wind"] <= 6.5
+    air_ok = (pm10_grade in ["좋음", "보통"]) and (pm25_grade in ["좋음", "보통"])
+
+    is_good_run = temp_ok and rain_ok and wind_ok and air_ok
+    run_emoji = "😄" if is_good_run else "😢"
+    run_verdict = "달리기 좋은 날" if is_good_run else "달리기 아쉬운 날"
+
+    reasons = []
+    if not temp_ok:
+        reasons.append(f"평균기온 {rec['ta_avg']}℃")
+    if not rain_ok:
+        reasons.append(f"강수({rec['rain']}mm)")
+    if not wind_ok:
+        reasons.append(f"풍속({rec['wind']}m/s)")
+    if not air_ok:
+        reasons.append(f"공기질(미세먼지 {pm10_grade}·초미세먼지 {pm25_grade})")
+
+    if is_good_run:
+        run_comment = f"기온({rec['ta_avg']}℃), 바람({rec['wind']}m/s), 강수({rec['rain']}mm), 대기질 모두 야외 러닝에 무난합니다."
+    else:
+        run_comment = f"{', '.join(reasons)} 요인으로 야외 러닝 시 컨디션 관리나 실내 운동 전환을 권장합니다."
+
+    return {
+        "pm10_val": pm10_val,
+        "pm10_grade": pm10_grade,
+        "pm10_emoji": pm10_emoji,
+        "pm25_val": pm25_val,
+        "pm25_grade": pm25_grade,
+        "pm25_emoji": pm25_emoji,
+        "is_good_run": is_good_run,
+        "run_emoji": run_emoji,
+        "run_verdict": run_verdict,
+        "run_comment": run_comment,
+    }
+
+
 def calculate_actual_season(target_date):
     day_of_year = target_date.timetuple().tm_yday
     if 65 <= day_of_year < 145:
@@ -729,22 +846,32 @@ def draw_rain_bar_plot(labels, values, x_title, y_title, chart_title, step=1):
     plt.close(fig)
 
 
+seoul_now = get_seoul_now()
+
 if "confirmed_date" not in st.session_state:
     st.session_state["confirmed_date"] = datetime.date(2026, 8, 15)
 if "confirmed_city" not in st.session_state:
     st.session_state["confirmed_city"] = "부산"
+if "custom_hour_enabled" not in st.session_state:
+    st.session_state["custom_hour_enabled"] = False
+if "confirmed_hour" not in st.session_state:
+    st.session_state["confirmed_hour"] = seoul_now.hour
+if "show_readme_modal" not in st.session_state:
+    st.session_state["show_readme_modal"] = False
 
 active_date = st.session_state["confirmed_date"]
 active_city = st.session_state["confirmed_city"]
+active_hour = st.session_state["confirmed_hour"] if st.session_state["custom_hour_enabled"] else seoul_now.hour
 
 avg_9days_temp, target_record, daily_records, hourly_records, is_mock, is_rain, is_snow, cloud_level = fetch_kma_sfctm2_9days(
     active_date, active_city
 )
 actual_season, days_passed = calculate_actual_season(active_date)
 solar_season, solar_term = get_solar_term_season(active_date.month, active_date.day)
+air_run_info = evaluate_air_and_running(active_date, active_city, target_record)
 
 sky_label, sky_svg = apply_atmosphere_theme(
-    hour=datetime.datetime.now().hour,
+    hour=active_hour,
     is_rain=is_rain,
     is_snow=is_snow,
     cloud_level=cloud_level,
@@ -755,11 +882,29 @@ header_left, header_right = st.columns([4, 1])
 with header_left:
     st.title("🌱 그날은 무슨 계절이었을까?")
     st.write("달력의 24절기가 아닌, **기상청 기온 기준(9일 이동평균)**으로 계절과 상세 날씨 지표를 확인해보세요.")
+    mode_tag = f"선택 시각 {active_hour:02d}시 기준" if st.session_state["custom_hour_enabled"] else f"서울 현재 시각 {seoul_now.strftime('%H:%M')} 기준"
+    st.caption(f"🕒 화면 분위기 기준: {mode_tag}")
 with header_right:
     st.markdown(
         f'<div class="top-right-sky">{sky_svg}<div class="sky-caption">{sky_label}</div></div>',
         unsafe_allow_html=True
     )
+
+if st.button("📖 README 사용설명서 보기", key="btn_open_readme"):
+    st.session_state["show_readme_modal"] = not st.session_state["show_readme_modal"]
+
+if st.session_state["show_readme_modal"]:
+    with st.container():
+        st.markdown('<div class="result-card">', unsafe_allow_html=True)
+        col_rm_title, col_rm_close = st.columns([5, 1])
+        with col_rm_title:
+            st.markdown("### 📖 README 사용설명서")
+        with col_rm_close:
+            if st.button("닫기", key="btn_close_readme"):
+                st.session_state["show_readme_modal"] = False
+                st.rerun()
+        st.markdown(load_readme_manual())
+        st.markdown("</div>", unsafe_allow_html=True)
 
 tab1, tab2 = st.tabs([
     "📌 [메인] 특정 날짜 계절 & 상세 기상 정보",
@@ -767,7 +912,7 @@ tab1, tab2 = st.tabs([
 ])
 
 with tab1:
-    col1, col2 = st.columns([1, 1])
+    col1, col2, col3 = st.columns([1.2, 1.0, 1.1])
 
     with col1:
         picked_date = st.date_input(
@@ -787,9 +932,29 @@ with tab1:
             key="main_city_picker"
         )
 
+    with col3:
+        use_custom_hour = st.checkbox(
+            "시간 직접 선택 (미선택 시 서울 현재 시간)",
+            value=st.session_state["custom_hour_enabled"],
+            key="chk_custom_hour"
+        )
+        picked_hour = st.selectbox(
+            "시간 선택 (낮·밤 분위기 변경)",
+            options=list(range(24)),
+            index=st.session_state["confirmed_hour"],
+            format_func=lambda h: f"{h:02d}시 ({'낮/일조' if 5 <= h < 20 else '밤'})",
+            disabled=not use_custom_hour,
+            key="main_hour_picker"
+        )
+
     if st.button("계절 및 기상정보 확인하기", width="stretch", key="btn_confirm_main"):
         st.session_state["confirmed_date"] = picked_date
         st.session_state["confirmed_city"] = picked_city
+        st.session_state["custom_hour_enabled"] = use_custom_hour
+        if use_custom_hour:
+            st.session_state["confirmed_hour"] = picked_hour
+        else:
+            st.session_state["confirmed_hour"] = get_seoul_now().hour
         st.rerun()
 
     st.markdown('<div class="result-card">', unsafe_allow_html=True)
@@ -822,6 +987,19 @@ with tab1:
     m3.metric("평균 풍속", f"{target_record['wind']} m/s")
     m4.metric("평균 습도", f"{target_record['humidity']} %")
     m5.metric("강수량", f"{target_record['rain']} mm")
+
+    st.markdown('<div class="sub-panel-box">', unsafe_allow_html=True)
+    pm_col1, pm_col2 = st.columns(2)
+    with pm_col1:
+        st.markdown(f"**미세먼지 (PM10):** {air_run_info['pm10_val']} ㎍/㎥ — **{air_run_info['pm10_grade']}** {air_run_info['pm10_emoji']}")
+    with pm_col2:
+        st.markdown(f"**초미세먼지 (PM2.5):** {air_run_info['pm25_val']} ㎍/㎥ — **{air_run_info['pm25_grade']}** {air_run_info['pm25_emoji']}")
+    st.markdown("</div>", unsafe_allow_html=True)
+
+    st.markdown('<div class="sub-panel-box">', unsafe_allow_html=True)
+    st.markdown(f"##### 🏃 달리기 적합도 분석 — {air_run_info['run_verdict']} {air_run_info['run_emoji']}")
+    st.write(air_run_info["run_comment"])
+    st.markdown("</div>", unsafe_allow_html=True)
 
     st.divider()
     st.markdown("#### 🕒 당일 시간 단위 기온 변화 (선형그래프)")
@@ -905,7 +1083,7 @@ with tab2:
         draw_rain_line_plot(hours, rains, "시간대", "강수량 (mm)", f"{analysis_city} 24시간 강수량 변화 (선형그래프)", step=2)
 
     elif "일 단위" in time_unit:
-        base = datetime.date.today()
+        base = get_seoul_now().date()
         dates_list = [base - datetime.timedelta(days=i) for i in range(14, -1, -1)]
         labels = [format_date_with_weekday(d) for d in dates_list]
         daily_temps = [round(22.5 - i * 0.4, 1) for i in range(15)]
@@ -930,9 +1108,11 @@ with tab2:
 st.markdown("---")
 with st.expander("ℹ️ 기상청 계절 구분 및 상세 기상 지표 안내"):
     st.markdown("""
-    - **봄**: 9일 이동평균 기온이 5℃ 이상으로 올라간 뒤 다시 떨어지지 않는 첫날
-    - **여름**: 9일 이동평균 기온이 20℃ 이상으로 올라간 뒤 다시 떨어지지 않는 첫날
-    - **가을**: 9일 이동평균 기온이 20℃ 미만으로 내려간 뒤 다시 올라가지 않는 첫날
-    - **겨울**: 9일 이동평균 기온이 5℃ 미만으로 내려간 뒤 다시 올라가지 않는 첫날
-    - **연동 API**: 기상청 API 허브 지상관측 시간자료(`/url/kma_sfctm2.php`) 기준 기온(`TA`), 풍속(`WS`), 습도(`HM`), 강수량(`RN`/`RN_DAY`), 전운량(`CA_TOT`)을 활용합니다.
+    - **봄**: 5℃ 이상으로 올라간 뒤 다시 안 내려가는 첫날
+    - **여름**: 20℃ 이상으로 올라간 뒤 다시 안 내려가는 첫날
+    - **가을**: 20℃ 미만으로 내려간 뒤 다시 안 올라가는 첫날
+    - **겨울**: 5℃ 미만으로 내려간 뒤 다시 안 올라가는 첫날
+    - **10일 이상 지속돼야 함**
+    - **1년 중 가장 추운 날 이전이어야 함**
+    - **조건을 못 채우면 그해는 겨울 없음 (가을이 봄까지 이어짐)**
     """)
