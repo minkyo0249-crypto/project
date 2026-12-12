@@ -10,6 +10,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from matplotlib import font_manager as fm
 from PIL import Image, ImageDraw, ImageFont
+from season import load_asos, season_table, get_season
 
 
 st.set_page_config(
@@ -135,20 +136,18 @@ KMA_STATION_CODES = {
     "대구": "143",
     "인천": "112",
     "광주": "156",
-    "대전": "133",
     "울산": "152",
     "제주": "184",
-    "강릉": "105",
-    "전주": "146",
-    "청주": "131",
-    "수원": "119",
-    "춘천": "101",
-    "안동": "136",
-    "포항": "138",
-    "목포": "165",
-    "여수": "168",
-    "창원": "155"
+    "청주": "131"
 }
+
+
+@st.cache_data
+def load_season_table():
+    return season_table(load_asos("asos_daily.csv"))
+
+
+SEASON_TABLE = load_season_table()
 
 CITY_LANDMARK_INFO = {
     "서울": ("경복궁", "조선 법궁과 북악산 전경"),
@@ -686,7 +685,7 @@ def evaluate_air_and_running(target_date, city_name, rec):
     }
 
 
-def calculate_actual_season(target_date):
+def calculate_actual_season_avg(target_date):
     day_of_year = target_date.timetuple().tm_yday
     if 65 <= day_of_year < 145:
         return "봄", day_of_year - 65 + 1
@@ -700,6 +699,17 @@ def calculate_actual_season(target_date):
         else:
             days = (365 - 335) + day_of_year + 1
         return "겨울", days
+
+
+def calculate_actual_season(target_date, city_name):
+    """기상청 기준(9일 이동평균, 겨울 10일 지속 조건)으로 실제 기온 판정.
+    데이터가 없는 도시·날짜는 기존 평년 날짜 방식으로 판정 (예외처리)."""
+    r = get_season(SEASON_TABLE, city_name, target_date)
+    if r is None:
+        season, days = calculate_actual_season_avg(target_date)
+        return season, days, "평년 날짜 기준 (관측자료가 없는 도시 또는 기간)"
+    basis = "기상청 기준 잠정 판정 (다음 계절 미확정)" if r["provisional"] else "기상청 기준 실제 기온 판정"
+    return r["season"], r["day"], basis
 
 
 def _apply_kr_ticks_and_labels(ax, x_idx, labels, step, x_title, y_title, chart_title, title_color="#0F172A", label_color="#0F172A"):
@@ -866,7 +876,7 @@ active_hour = st.session_state["confirmed_hour"] if st.session_state["custom_hou
 avg_9days_temp, target_record, daily_records, hourly_records, is_mock, is_rain, is_snow, cloud_level = fetch_kma_sfctm2_9days(
     active_date, active_city
 )
-actual_season, days_passed = calculate_actual_season(active_date)
+actual_season, days_passed, season_basis = calculate_actual_season(active_date, active_city)
 solar_season, solar_term = get_solar_term_season(active_date.month, active_date.day)
 air_run_info = evaluate_air_and_running(active_date, active_city, target_record)
 
@@ -918,8 +928,8 @@ with tab1:
         picked_date = st.date_input(
             "날짜 선택",
             value=st.session_state["confirmed_date"],
-            min_value=datetime.date(1990, 1, 1),
-            max_value=datetime.date(2026, 12, 31),
+            min_value=datetime.date(2001, 3, 1),
+            max_value=datetime.date(2026, 11, 26),
             key="main_date_picker"
         )
 
@@ -966,6 +976,7 @@ with tab1:
         st.subheader(f"📅 {active_date.strftime('%Y년 %m월 %d일')} ({KOREAN_WEEKDAYS[active_date.weekday()]}) [{active_city}]")
         st.markdown(f"### 🌡️ 실제 계절: **{actual_season} 시작 {days_passed}일째**")
         st.caption(f"(9일 이동평균 기온: 약 {avg_9days_temp}℃)")
+        st.caption(f"판정 방식: {season_basis}")
 
         if is_mock:
             st.caption("※ 실시간 API 호출 전 또는 미수신 구간은 시뮬레이션 기온 데이터로 표시됩니다.")
